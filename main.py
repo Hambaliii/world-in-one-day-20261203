@@ -4,6 +4,7 @@ The stored front-page image is the v3 page -- "41 stories, 6 continents,
 one day" (Thursday 3 December 2026). The program writes that image to
 the output path, byte for byte. Two modes: default copy, and --verify
 which re-checks the written file.
+The dimension guard caps images at 1024x1024, and the strengthened --verify re-checks both the sha256 and the parsed dimensions of the written file.
 """
 
 import hashlib
@@ -58,6 +59,14 @@ def jpeg_dimensions(data):
     fail("error: could not find a JPEG SOF0/SOF2 segment")
 
 
+def image_dimensions(data):
+    if data[:3] == JPEG_MAGIC:
+        return jpeg_dimensions(data)
+    if data[:4] == PNG_MAGIC:
+        return png_dimensions(data)
+    fail("error: source image is neither JPEG nor PNG (bad magic bytes)")
+
+
 def main(argv):
     verify = "--verify" in argv[1:]
 
@@ -83,10 +92,7 @@ def main(argv):
             f"{MAX_BYTES}-byte (1 MiB) cap"
         )
 
-    if is_jpeg:
-        width, height = jpeg_dimensions(data)
-    else:
-        width, height = png_dimensions(data)
+    width, height = image_dimensions(data)
 
     print(f"dimensions: {width}x{height}")
 
@@ -116,6 +122,13 @@ def main(argv):
             fail(
                 "error: verification failed -- written file sha256 "
                 f"{written_sha256} differs from source sha256 {source_sha256}"
+            )
+        written_width, written_height = image_dimensions(written)
+        if (written_width, written_height) != (width, height):
+            fail(
+                "error: verification failed -- written file dimensions "
+                f"{written_width}x{written_height} differ from source "
+                f"dimensions {width}x{height}"
             )
         print("verify: ok")
 
